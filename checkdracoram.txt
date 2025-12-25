@@ -1,0 +1,224 @@
+repeat task.wait() until game:IsLoaded()
+repeat task.wait() until game:GetService("Players").LocalPlayer
+
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local Request = (syn and syn.request) or request or (http and http.request) or http_request
+assert(Request, "Executor không hỗ trợ request()")
+
+-- RAM CONFIG
+local PORT = "21091"
+local PASS = ""
+
+local plr = Players.LocalPlayer
+local CommF = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("CommF_")
+
+
+local RAM_ACCOUNT = plr.Name
+
+
+local function hasAncientFlameTitle()
+    local ok, data = pcall(function()
+        return CommF:InvokeServer("getTitles")
+    end)
+    if not ok or not data then
+        warn("[TitleCheck] Failed to get titles", data)
+        return false
+    end
+
+    for _, info in pairs(data) do
+        if info and info.Unlocked and (info.Index == 15 or info.Name == "Ancient Flame") then
+            return true
+        end
+    end
+    return false
+end
+
+local function hasFinalHeroTitle()
+    local ok, data = pcall(function()
+        return CommF:InvokeServer("getTitles")
+    end)
+    if not ok or not data then
+        warn("[TitleCheck] okx", data)
+        return false
+    end
+
+    for _, info in pairs(data) do
+        if info and info.Unlocked and (info.Index == 168 or info.Name == "Final Hero") then
+            return true
+        end
+    end
+    return false
+end
+
+
+local function getInventory()
+    local ok, inv = pcall(function()
+        return CommF:InvokeServer("getInventory")
+    end)
+    if ok and type(inv) == "table" then
+        return inv
+    end
+    return {}
+end
+
+local function hasItemFromInv(inv, name)
+    for _, v in pairs(inv) do
+        if type(v) == "table" and v.Name == name then
+            return true
+        end
+    end
+    return false
+end
+
+
+local BELTS = {
+    "Dojo Belt (White)",
+    "Dojo Belt (Yellow)",
+    "Dojo Belt (Orange)",
+    "Dojo Belt (Green)",
+    "Dojo Belt (Blue)",
+    "Dojo Belt (Purple)",
+    "Dojo Belt (Red)",
+    "Dojo Belt (Black)",
+}
+
+local beltSet = {}
+for _, name in ipairs(BELTS) do
+    beltSet[name] = true
+end
+
+local function countBeltsFromInv(inv)
+    local have = {}
+    for _, v in pairs(inv) do
+        if type(v) == "table" and type(v.Name) == "string" and beltSet[v.Name] then
+            have[v.Name] = true
+        end
+    end
+    local c = 0
+    for _, name in ipairs(BELTS) do
+        if have[name] then c += 1 end
+    end
+    return c
+end
+
+
+local TARGET_COMPLETE = 2
+
+local function isLeviEntranceCompleted()
+    local hydra = workspace:FindFirstChild("HydraIslandClient")
+    if not hydra then return false end
+    local rf = hydra:FindFirstChild("RemoteFunction")
+    if not rf then return false end
+
+    local ok, res = pcall(function()
+        return rf:InvokeServer("progress")
+    end)
+    if not ok or typeof(res) ~= "table" then
+        return false
+    end
+
+ 
+    if res.Green == true
+        and res.Yellow == true
+        and res.Red == true
+        and tonumber(res.complete) == TARGET_COMPLETE
+    then
+        return true
+    end
+
+    return false
+end
+
+
+local function k123()
+    local v113 = CommF:InvokeServer("Wenlocktoad", "1")
+    local v111 = CommF:InvokeServer("Alchemist", "1")
+
+    if plr.Character and plr.Character:FindFirstChild("RaceTransformed") then
+        return plr.Data.Race.Value .. "-V4"
+    end
+    if v113 == -2 then
+        return plr.Data.Race.Value .. "-V3"
+    end
+    if v111 == -2 then
+        return plr.Data.Race.Value .. "-V2"
+    end
+    return plr.Data.Race.Value .. "-V1"
+end
+
+local function getDracoStageString()
+    local race = (plr:FindFirstChild("Data") and plr.Data:FindFirstChild("Race") and plr.Data.Race.Value) or ""
+    if race ~= "Draco" then
+        return "NONE"
+    end
+
+    -- Draco V4
+    if plr.Character and plr.Character:FindFirstChild("RaceTransformed") then
+        return "Draco-V4"
+    end
+
+    -- Draco V3 (theo title Ancient Flame)
+    if hasAncientFlameTitle() then
+        return "Draco-V3"
+    end
+
+    -- Draco V2/V1 (dùng Alchemist)
+    local v111 = CommF:InvokeServer("Alchemist", "1")
+    if v111 == -2 then
+        return "Draco-V2"
+    end
+
+    return "Draco-V1"
+end
+
+
+local function buildBody()
+    local inv = getInventory()
+
+    local draco = getDracoStageString()
+    local beltCount = countBeltsFromInv(inv)
+    local rb = hasFinalHeroTitle()
+    local heart = hasItemFromInv(inv, "Dragonheart")
+    local strom = hasItemFromInv(inv, "Dragonstorm")
+    local leviEntrance = isLeviEntranceCompleted()
+
+    local parts = {}
+    table.insert(parts, draco)
+    table.insert(parts, string.format("%d/8", beltCount))
+    if rb then table.insert(parts, "RBHAKI") end
+    if heart then table.insert(parts, "HEART") end
+    if strom then table.insert(parts, "STROM") end
+    if leviEntrance then table.insert(parts, "LEVI-ENTRANCE") end
+
+    return table.concat(parts, " | ")
+end
+
+
+local function sendToRAM(body)
+    local url = ("http://localhost:%s/SetDescription?Account=%s"):format(
+        PORT,
+        HttpService:UrlEncode(RAM_ACCOUNT)
+    )
+    if PASS ~= "" then
+        url = url .. "&Password=" .. HttpService:UrlEncode(PASS)
+    end
+
+    local res = Request({
+        Method = "POST",
+        Url = url,
+        Body = body,
+        Headers = { ["Content-Type"] = "text/plain" }
+    })
+
+    print("[RAM] Account =", RAM_ACCOUNT)
+    print("[RAM] Body =", body)
+    print("[RAM] StatusCode =", res and res.StatusCode)
+    print("[RAM] ResBody =", res and res.Body)
+end
+
+sendToRAM(buildBody())
+
+while task.wait(120) do
+    sendToRAM(buildBody())
+end
